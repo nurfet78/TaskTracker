@@ -242,6 +242,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(TaskNotEditableException.class)
+    public ProblemDetail handleTaskNotEditable(TaskNotEditableException ex) {
+        log.info("Ошибка редактирования задачи: {}", ex.getMessage());
+
+        ProblemDetail problem = buildProblem(
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                "Ошибка редактирования задачи",
+                "task_not_editable"
+        );
+
+        problem.setProperty("taskId", ex.getTaskId());
+        problem.setProperty("currentStatus", ex.getCurrentStatus());
+
+        return problem;
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
         log.info("Недопустимые параметры запроса {}", ex.getMessage());

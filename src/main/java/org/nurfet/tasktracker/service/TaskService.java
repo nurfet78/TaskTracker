@@ -10,6 +10,7 @@ import org.nurfet.tasktracker.dto.request.UpdateTaskRequest;
 import org.nurfet.tasktracker.dto.response.PageResponse;
 import org.nurfet.tasktracker.dto.response.TaskResponse;
 import org.nurfet.tasktracker.exception.InvalidTaskStateException;
+import org.nurfet.tasktracker.exception.TaskNotEditableException;
 import org.nurfet.tasktracker.exception.TaskNotFoundException;
 import org.nurfet.tasktracker.mapper.TaskMapper;
 import org.nurfet.tasktracker.repository.TaskRepository;
@@ -93,6 +94,11 @@ public class TaskService {
         log.info("Обновление задачи: {}", id);
 
         Task task = getById(id);
+
+        if (!task.getStatus().isEditable()) {
+            throw TaskNotEditableException.cannotEdit(id, task.getStatus());
+        }
+
         task.update(request.title(), request.description(), request.priority());
 
         log.info("Задача обновлена: {}", id);

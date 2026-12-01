@@ -40,9 +40,9 @@ public class ServiceIntegrationTest extends AbstractIntegrationTest {
         return taskService.create(new CreateTaskRequest(title, description, priority));
     }
 
-    private TaskResponse changeStatus(Long taskId, TaskStatus status, String comment) {
+    private TaskResponse changeStatus(Long taskId, TaskStatus status) {
         return taskService.changeStatus(taskId,
-                new ChangeStatusRequest(status, comment));
+                new ChangeStatusRequest(status));
     }
 
     @Test
@@ -77,8 +77,8 @@ public class ServiceIntegrationTest extends AbstractIntegrationTest {
                 TaskPriority.CRITICAL
         );
 
-        changeStatus(task.id(), TaskStatus.IN_PROGRESS, "Начал выполнение");
-        changeStatus(task.id(), TaskStatus.DONE, "Выполнено");
+        changeStatus(task.id(), TaskStatus.IN_PROGRESS);
+        changeStatus(task.id(), TaskStatus.DONE);
 
         String status = jdbc.queryForObject(
                 "SELECT status FROM tasks WHERE id = ?",
@@ -107,10 +107,10 @@ public class ServiceIntegrationTest extends AbstractIntegrationTest {
         );
 
         if (status == TaskStatus.DONE) {
-            changeStatus(task.id(), TaskStatus.IN_PROGRESS, "Начал работу");
-            changeStatus(task.id(), TaskStatus.DONE, "Завершил работу");
+            changeStatus(task.id(), TaskStatus.IN_PROGRESS);
+            changeStatus(task.id(), TaskStatus.DONE);
         } else if (status == TaskStatus.CANCELLED) {
-            changeStatus(task.id(), TaskStatus.CANCELLED, "Отменил задачу");
+            changeStatus(task.id(), TaskStatus.CANCELLED);
         }
 
         taskService.delete(task.id());
@@ -133,7 +133,7 @@ public class ServiceIntegrationTest extends AbstractIntegrationTest {
                 TaskPriority.MEDIUM
         );
 
-        changeStatus(task.id(), TaskStatus.IN_PROGRESS, "Начал работу");
+        changeStatus(task.id(), TaskStatus.IN_PROGRESS);
 
         assertThrows(
                 InvalidTaskStateException.class,

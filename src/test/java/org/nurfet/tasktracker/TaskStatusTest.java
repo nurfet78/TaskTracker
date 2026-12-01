@@ -55,11 +55,11 @@ public class TaskStatusTest {
     }
 
     @Test
-    void isDeletable_returnsTrueOnlyForNewAndCancelled() {
+    void isDeletable_returnsFalseOnlyForInProgress() {
         assertAll(
                 () -> assertTrue(TaskStatus.NEW.isDeletable()),
                 () -> assertFalse(TaskStatus.IN_PROGRESS.isDeletable()),
-                () -> assertFalse(TaskStatus.DONE.isDeletable()),
+                () -> assertTrue(TaskStatus.DONE.isDeletable()),
                 () -> assertTrue(TaskStatus.CANCELLED.isDeletable())
         );
     }

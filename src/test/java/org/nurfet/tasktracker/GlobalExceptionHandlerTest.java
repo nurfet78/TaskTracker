@@ -11,10 +11,7 @@ import org.nurfet.tasktracker.domain.enums.TaskStatus;
 import org.nurfet.tasktracker.dto.request.ChangeStatusRequest;
 import org.nurfet.tasktracker.dto.request.CreateTaskRequest;
 import org.nurfet.tasktracker.dto.request.UpdateTaskRequest;
-import org.nurfet.tasktracker.exception.GlobalExceptionHandler;
-import org.nurfet.tasktracker.exception.InvalidStatusTransitionException;
-import org.nurfet.tasktracker.exception.InvalidTaskStateException;
-import org.nurfet.tasktracker.exception.TaskNotFoundException;
+import org.nurfet.tasktracker.exception.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -130,8 +127,12 @@ class GlobalExceptionHandlerTest {
             mockMvc.perform(put("/test/tasks/1")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"title": ""}
-                                    """))
+                            {
+                                "title": "",
+                                "description": "Описание задачи",
+                                "priority": "MEDIUM"
+                            }
+                            """))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors", hasSize(1)))
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
@@ -317,6 +318,21 @@ class GlobalExceptionHandlerTest {
                     .andExpect(jsonPath("$.targetStatus").value("NEW"));
         }
 
+        @Test
+        @DisplayName("TaskNotEditableException -> 409 + taskId/currentStatus")
+        void taskNotEditable() throws Exception {
+            mockMvc.perform(put("/test/tasks/42/not-editable")
+                            .param("status", "DONE"))
+                    .andExpect(status().isConflict())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.title").value("Ошибка редактирования задачи"))
+                    .andExpect(jsonPath("$.detail").value("Задачу с id=42 нельзя редактировать в статусе DONE"))
+                    .andExpect(jsonPath("$.type").value("/error/task_not_editable"))
+                    .andExpect(jsonPath("$.taskId").value(42))
+                    .andExpect(jsonPath("$.currentStatus").value("DONE"));
+        }
+
         @ParameterizedTest
         @EnumSource(value = TaskStatus.class, names = {"IN_PROGRESS"})
         @DisplayName("Удаление задачи в недопустимом статусе -> 409")
@@ -349,6 +365,11 @@ class GlobalExceptionHandlerTest {
 
         @PutMapping("/{id}")
         void update(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest body) {
+        }
+
+        @PutMapping("/{id}/not-editable")
+        void notEditable(@PathVariable Long id, @RequestParam TaskStatus status) {
+            throw TaskNotEditableException.cannotEdit(id, status);
         }
 
         @PatchMapping("/{id}/status")

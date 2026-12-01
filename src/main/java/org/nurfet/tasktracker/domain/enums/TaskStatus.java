@@ -29,4 +29,8 @@ public enum TaskStatus {
     public boolean isDeletable() {
         return this != IN_PROGRESS;
     }
+
+    public boolean isEditable() {
+        return this == NEW || this == IN_PROGRESS;
+    }
 }
