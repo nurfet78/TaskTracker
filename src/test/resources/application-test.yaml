@@ -1,0 +1,18 @@
+spring:
+  flyway:
+    enabled: true
+    clean-disabled: false
+
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+        highlight_sql: true
+
+logging:
+  level:
+    org.springframework.web: debug
+    org.nurfet.taskassignmentsystem: debug
+    org.hibernate.sql: debug
+    org.testcontainers: WARN  # ← меньше шума от Testcontainers в тестах
+    org.flywaydb: INFO        # ← в тестах INFO достаточно, в dev - DEBUG из application-dev.yml
