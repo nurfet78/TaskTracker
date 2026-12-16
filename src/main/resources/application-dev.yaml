@@ -22,13 +22,6 @@ logging:
     org.hibernate.sql: debug
     org.hibernate.orm.jdbc.bind: trace
     org.flywaydb: debug
-  file:
-    name: C:/logs/tasktracker/app.log
-  logback:
-    rollingpolicy:
-      max-file-size: 10MB
-      max-history: 30
-      total-size-cap: 1GB
 
 management:
   endpoints:
