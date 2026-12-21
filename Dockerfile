@@ -18,7 +18,7 @@ LABEL org.opencontainers.image.authors="Nuri"
 
 WORKDIR /app
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --uid 1001 --no-create-home app
 
 COPY --from=build /app/target/*.jar app.jar
 
@@ -26,5 +26,4 @@ USER app
 
 EXPOSE 8888
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
-
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
