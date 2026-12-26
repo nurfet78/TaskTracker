@@ -1,4 +1,7 @@
 spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
   datasource:
     hikari:
       maximum-pool-size: 20
@@ -13,10 +16,6 @@ logging:
     org.nurfet.taskassignmentsystem: info
 
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info
   endpoint:
     health:
       show-details: never

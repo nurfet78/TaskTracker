@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+#syntax=docker/dockerfile:1
 
 FROM eclipse-temurin:21-jdk AS build
 
@@ -18,7 +18,10 @@ LABEL org.opencontainers.image.authors="Nuri"
 
 WORKDIR /app
 
-RUN useradd --system --uid 1001 --no-create-home app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists \
+    && useradd --system --uid 1001 --no-create-home app
 
 COPY --from=build /app/target/*.jar app.jar
 
@@ -26,4 +29,4 @@ USER app
 
 EXPOSE 8888
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
