@@ -9,22 +9,22 @@ TaskTracker — full-stack приложение для управления за
 ### Управление задачами
 
 - Создание задач с указанием названия, описания и приоритета.
-- Просмотр отдельной задачи и списка задач.
-- Редактирование существующих задач.
+- Просмотр отдельной задачи и списка задач (с постраничностью и сортировкой).
+- Редактирование задач, находящихся в статусах `NEW` и `IN_PROGRESS`. Задачи в терминальных статусах (`DONE`, `CANCELLED`) редактировать нельзя.
 - Изменение статуса задачи с учётом допустимых переходов.
-- Отмена и завершение задач.
+- Завершение и отмена задач.
 - Удаление задач с проверкой текущего статуса.
 - Поиск задач по названию.
-- Фильтрация по статусу и приоритету.
+- Фильтрация по статусу, приоритету и активности (активные / завершённые).
 - Валидация входных данных.
 - Обработка ошибок с использованием `ProblemDetail`.
 
 ### Frontend
 
-- Просмотр списка задач.
+- Просмотр списка задач и карточки отдельной задачи.
 - Создание и редактирование задач.
-- Изменение статусов и приоритетов.
-- Поиск и фильтрация задач.
+- Изменение статусов (взять в работу, завершить, отменить) и удаление задач.
+- Поиск и фильтрация задач, постраничная навигация.
 - Взаимодействие с backend через REST API.
 
 ## Технологический стек
@@ -33,12 +33,13 @@ TaskTracker — full-stack приложение для управления за
 |---|---|
 | Language | Java 21 |
 | Framework | Spring Boot |
-| Web | Spring Web |
+| Web | Spring Web MVC |
 | Persistence | Spring Data JPA, Hibernate |
 | Database | PostgreSQL |
 | Database migrations | Flyway |
 | Validation | Jakarta Bean Validation |
-| Testing | JUnit 5, Mockito, MockMvc |
+| Mapping | MapStruct |
+| Testing | JUnit 5, MockMvc |
 | Integration testing | Testcontainers |
 | Build | Maven |
 | Frontend | React 19, TypeScript |
@@ -58,26 +59,32 @@ TaskTracker — full-stack приложение для управления за
 
 - **Frontend** — React-приложение, предоставляющее пользовательский интерфейс.
 - **Backend** — Spring Boot REST API, реализующее бизнес-логику и взаимодействие с базой данных.
-- **Database** — PostgreSQL для хранения задач и связанных данных.
+- **Database** — PostgreSQL для хранения задач.
 
 Frontend взаимодействует с backend через HTTP-запросы. Backend обрабатывает запросы и выполняет операции с PostgreSQL.
 
-Nginx используется для раздачи собранного frontend-приложения и проксирования API-запросов.
+В Docker Compose Nginx раздаёт собранное frontend-приложение и проксирует запросы `/api/*` на backend.
+
+Backend имеет три профиля Spring:
+
+- `dev` — для локальной разработки: подробное логирование SQL, Swagger UI включён, Flyway дополнительно применяет демо-данные из `db/dev/R__data.sql`.
+- `prod` — для эксплуатации: минимальное логирование, Swagger UI отключён, `ddl-auto: validate`.
+- `test` — используется интеграционными тестами.
 
 ## Модель задачи
 
-Каждая задача содержит следующие основные поля:
+Каждая задача содержит следующие поля:
 
 | Поле | Описание |
 |---|---|
 | `id` | Уникальный идентификатор |
-| `title` | Название |
-| `description` | Описание |
+| `title` | Название (обязательное, до 200 символов) |
+| `description` | Описание (до 2000 символов) |
 | `status` | Текущий статус |
 | `priority` | Приоритет |
 | `createdAt` | Дата создания |
 | `updatedAt` | Дата последнего обновления |
-| `completedAt` | Дата завершения |
+| `completedAt` | Дата завершения (заполняется при переходе в `DONE`) |
 
 ### Статусы
 
@@ -98,14 +105,14 @@ NEW ────────────> IN_PROGRESS ────────�
  └───────────────────────────────────────> CANCELLED
 ```
 
-Задачи в статусах `DONE` и `CANCELLED` являются терминальными: дальнейшее изменение их статуса не допускается.
+Задачи в статусах `DONE` и `CANCELLED` являются терминальными: дальнейшее изменение их статуса и редактирование не допускается.
 
 Удаление разрешено для задач в статусах `NEW`, `DONE` и `CANCELLED`. Задачи со статусом `IN_PROGRESS` удалять нельзя.
 
 ### Приоритеты
 
 - `LOW`
-- `MEDIUM`
+- `MEDIUM` (по умолчанию)
 - `HIGH`
 - `CRITICAL`
 
@@ -117,24 +124,33 @@ NEW ────────────> IN_PROGRESS ────────�
 /api/v1/tasks
 ```
 
-Основные endpoints:
+Endpoints:
 
 | HTTP method | Endpoint | Описание |
 |---|---|---|
 | `POST` | `/api/v1/tasks` | Создание задачи |
-| `GET` | `/api/v1/tasks` | Получение списка задач |
+| `GET` | `/api/v1/tasks` | Получение списка задач (постранично) |
 | `GET` | `/api/v1/tasks/{id}` | Получение задачи по ID |
-| `PUT` | `/api/v1/tasks/{id}` | Обновление задачи |
-| `PATCH` | `/api/v1/tasks/{id}/status` | Изменение статуса |
+| `PUT` | `/api/v1/tasks/{id}` | Обновление задачи (только для `NEW` и `IN_PROGRESS`) |
+| `PATCH` | `/api/v1/tasks/{id}/status` | Изменение статуса (тело `{ "newStatus": "..." }`) |
 | `DELETE` | `/api/v1/tasks/{id}` | Удаление задачи |
 
-Дополнительные параметры поиска, фильтрации и статистики доступны в реализации API и документации Swagger.
+Параметры списка задач (`GET /api/v1/tasks`):
+
+| Параметр | Описание |
+|---|---|
+| `status` | Фильтр по статусу |
+| `priority` | Фильтр по приоритету |
+| `active` | `true` — только активные (`NEW`, `IN_PROGRESS`), `false` — только терминальные |
+| `q` | Поиск по названию (без учёта регистра, до 200 символов) |
+| `page`, `size` | Постраничность (по умолчанию `size=20`) |
+| `sort` | Сортировка; допустимые поля: `id`, `title`, `status`, `priority`, `createdAt`, `updatedAt`, `completedAt` (по умолчанию `createdAt,id` по убыванию) |
+
+Полное описание API доступно в Swagger UI (см. раздел «Swagger UI»).
 
 ## Frontend
 
-Клиентское приложение разработано с использованием React и TypeScript.
-
-Frontend предоставляет графический интерфейс для управления задачами и взаимодействует с backend через REST API.
+Клиентское приложение разработано с использованием React и TypeScript. Маршруты: `/tasks` (список) и `/tasks/:id` (карточка задачи).
 
 Для запуска через Docker Compose frontend доступен по адресу:
 
@@ -151,10 +167,14 @@ http://localhost:3000
 - Docker
 - Docker Compose
 
-Для локального запуска backend:
+Для локального запуска backend в dev-режиме (с Testcontainers):
 
 - Java 21
-- Maven
+- Docker (для контейнера PostgreSQL)
+
+Для локального запуска backend без Testcontainers (например, по профилю `prod`):
+
+- Java 21
 - PostgreSQL
 
 Для локального запуска frontend:
@@ -183,9 +203,7 @@ POSTGRES_VERSION=18
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=change_me
 POSTGRES_DB=tasktrackerdb
-
 FRONTEND_PORT=3000
-DB_PORT=5432
 
 # RESTART_POLICY=unless-stopped
 # SWAGGER_ENABLED=true
@@ -193,16 +211,17 @@ DB_PORT=5432
 
 | Переменная | Назначение |
 |---|---|
-| `POSTGRES_VERSION` | Версия образа PostgreSQL |
+| `POSTGRES_VERSION` | Версия образа PostgreSQL (по умолчанию `18`) |
 | `POSTGRES_USER` | Пользователь PostgreSQL |
-| `POSTGRES_PASSWORD` | Пароль PostgreSQL |
+| `POSTGRES_PASSWORD` | Пароль PostgreSQL (обязательная, без значения по умолчанию) |
 | `POSTGRES_DB` | Имя базы данных |
 | `FRONTEND_PORT` | Порт frontend на хосте |
-| `DB_PORT` | Порт PostgreSQL на хосте |
-| `RESTART_POLICY` | Политика перезапуска контейнеров |
-| `SWAGGER_ENABLED` | Включение или отключение Swagger UI и OpenAPI |
+| `RESTART_POLICY` | Политика перезапуска контейнеров (по умолчанию `no`) |
+| `SWAGGER_ENABLED` | Включение или отключение Swagger UI и OpenAPI в Docker Compose |
 
-По умолчанию Swagger UI и OpenAPI отключены. Для локальной проверки их можно включить, добавив `SWAGGER_ENABLED=true` в `.env`.
+Порт PostgreSQL в Docker Compose на хост не публикуется — база доступна только backend-контейнеру.
+
+По умолчанию Swagger UI и OpenAPI в Docker Compose отключены. Для локальной проверки их можно включить, добавив `SWAGGER_ENABLED=true` в `.env`.
 
 Файл `.env` содержит настройки окружения и конфиденциальные данные. Не добавляй его в Git. Для репозитория используется `.env.example` с демонстрационными значениями.
 
@@ -216,7 +235,7 @@ DB_PORT=5432
 docker compose up --build -d
 ```
 
-Docker Compose собирает frontend и backend, запускает PostgreSQL и обеспечивает порядок запуска сервисов с учётом проверок готовности.
+Docker Compose собирает frontend и backend, запускает PostgreSQL и обеспечивает порядок запуска сервисов с учётом проверок готовности. Backend запускается с профилем `dev`.
 
 После запуска приложение доступно по следующим адресам:
 
@@ -224,8 +243,8 @@ Docker Compose собирает frontend и backend, запускает PostgreS
 |---|---|
 | Frontend | http://localhost:3000 |
 | Backend API | http://localhost:8888/api/v1 |
-| Swagger UI | http://localhost:8888/swagger-ui.html |
 | Actuator Health | http://localhost:8888/actuator/health |
+| Swagger UI | http://localhost:8888/swagger-ui.html — только при `SWAGGER_ENABLED=true` |
 
 Остановка контейнеров:
 
@@ -241,16 +260,43 @@ docker compose down -v
 
 **Внимание:** команда `docker compose down -v` удаляет Docker volumes, в том числе данные PostgreSQL.
 
-### Вариант 2. Локальный запуск backend
+### Вариант 2. Локальный запуск backend (Testcontainers)
+
+Для локальной разработки предусмотрена точка входа `org.nurfet.config.TestTaskTrackerApplication` в тестовых исходниках. Она запускает приложение с профилем `dev`, а PostgreSQL поднимает в Docker-контейнере (`postgres:18`) через Testcontainers. Настраивать базу и переменные окружения не нужно: подключение к контейнеру подставляется через `@ServiceConnection`.
+
+В IntelliJ IDEA запусти конфигурацию `TestTaskTrackerApplication`. Из командной строки:
+
+```bash
+./mvnw spring-boot:test-run
+```
+
+В Windows:
+
+```powershell
+.\mvnw.cmd spring-boot:test-run
+```
+
+Особенности режима:
+
+- Данные хранятся во временном контейнере и уничтожаются при остановке приложения (в логе выводится соответствующее предупреждение).
+- Flyway применяет миграции и демо-данные из `db/dev/R__data.sql`.
+- Swagger UI доступен по адресу `http://localhost:8888/swagger-ui.html`.
+
+По умолчанию backend запускается на порту `8888`.
+
+### Вариант 3. Локальный запуск backend с внешним PostgreSQL
+
+Если нужна постоянная база данных:
 
 1. Запусти PostgreSQL.
 2. Создай базу данных `tasktrackerdb`.
-3. Установи необходимые переменные окружения:
+3. Установи переменные окружения:
 
 ```text
 DB_URL=jdbc:postgresql://localhost:5432/tasktrackerdb
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password
+SPRING_PROFILES_ACTIVE=prod
 ```
 
 4. Запусти backend:
@@ -267,9 +313,7 @@ Windows:
 .\mvnw.cmd spring-boot:run
 ```
 
-По умолчанию backend запускается на порту `8888`.
-
-Миграции базы данных выполняются автоматически с помощью Flyway при запуске приложения.
+Миграции базы данных выполняются автоматически с помощью Flyway при запуске приложения. В профиле `prod` Swagger UI отключён.
 
 ### Локальный запуск frontend
 
@@ -291,9 +335,11 @@ npm ci
 npm run dev
 ```
 
-Для локальной разработки frontend должен быть настроен на обращение к backend по адресу `http://localhost:8888`.
+Dev-сервер доступен по адресу `http://localhost:5173` и проксирует запросы `/api/*` на backend. Адрес backend задаётся переменной `VITE_BACKEND_URL` (по умолчанию `http://localhost:8888`), см. `tasktracker-frontend/.env.example`.
 
 ## Swagger UI
+
+Swagger UI включён в профиле `dev` (в том числе в Testcontainers-режиме и в Docker Compose с `SWAGGER_ENABLED=true`) и отключён в профиле `prod`.
 
 Документация REST API доступна по адресу:
 
@@ -317,7 +363,17 @@ Swagger UI позволяет просматривать endpoints, изучат
 ./mvnw clean verify
 ```
 
-Для интеграционных тестов используется Testcontainers, который запускает PostgreSQL в Docker-контейнере.
+Testcontainers используется в двух режимах:
+
+- **Интеграционные тесты** — поднимают PostgreSQL в Docker-контейнере (`ContainersConfig`).
+- **Локальный запуск backend** — точка входа `TestTaskTrackerApplication` (см. «Вариант 2»).
+
+Основные тестовые классы:
+
+- `TaskStatusTest` — допустимые переходы статусов.
+- `GlobalExceptionHandlerTest` — обработка ошибок (MockMvc standalone).
+- `ServiceIntegrationTest` — сервисный слой с реальной PostgreSQL.
+- `TaskControllerIntegrationTest` — REST API через HTTP-клиент.
 
 ## Структура проекта
 
@@ -332,35 +388,49 @@ TaskTracker/
 │       └── default.conf
 │
 ├── tasktracker-frontend/
-│   ├── public/
 │   ├── src/
+│   │   ├── app/            # провайдеры и роутер
+│   │   ├── components/     # layout и UI-компоненты
+│   │   ├── features/tasks/ # api, хуки, схемы, компоненты задач
+│   │   ├── lib/            # api-client, форматирование
+│   │   └── pages/          # TasksPage, TaskDetailsPage
+│   ├── .env.example
+│   ├── index.html
 │   ├── package.json
 │   ├── package-lock.json
+│   ├── tsconfig.json
 │   └── vite.config.ts
 │
 ├── src/
 │   ├── main/
-│   │   ├── java/
-│   │   │   └── org/nurfet/tasktracker/
-│   │   │       ├── config/
-│   │   │       ├── controller/
-│   │   │       ├── domain/
-│   │   │       │   ├── entity/
-│   │   │       │   └── enums/
-│   │   │       ├── dto/
-│   │   │       ├── exception/
-│   │   │       ├── mapper/
-│   │   │       ├── repository/
-│   │   │       └── service/
+│   │   ├── java/org/nurfet/tasktracker/
+│   │   │   ├── controller/
+│   │   │   ├── domain/
+│   │   │   │   ├── entity/   # Task, ClockConfig, JpaConfig
+│   │   │   │   └── enums/    # TaskStatus, TaskPriority
+│   │   │   ├── dto/
+│   │   │   │   ├── request/
+│   │   │   │   └── response/
+│   │   │   ├── exception/
+│   │   │   ├── mapper/
+│   │   │   ├── repository/
+│   │   │   │   └── spec/     # TaskFilter, TaskSpecifications
+│   │   │   ├── service/
+│   │   │   ├── util/
+│   │   │   └── TaskTrackerApplication.java
 │   │   └── resources/
 │   │       ├── db/
-│   │       │   ├── migration/
-│   │       │   └── dev/
+│   │       │   ├── migration/  # V1__create_tables.sql
+│   │       │   └── dev/        # R__data.sql (демо-данные)
 │   │       ├── application.yaml
 │   │       ├── application-dev.yaml
 │   │       └── application-prod.yaml
 │   └── test/
-│       └── java/
+│       ├── java/org/nurfet/
+│       │   ├── config/       # TestTaskTrackerApplication, ContainersConfig, ...
+│       │   └── tasktracker/  # тесты
+│       └── resources/
+│           └── application-test.yaml
 │
 ├── .dockerignore
 ├── .env.example
