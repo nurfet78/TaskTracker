@@ -10,6 +10,13 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1800000
 
+server:
+  servlet:
+    session:
+      cookie:
+        # За HTTPS (Let's Encrypt) cookie сессии передаётся только по защищённому каналу.
+        secure: true
+
 logging:
   level:
     root: warn

@@ -1,5 +1,15 @@
 server:
   port: 8888
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        # secure: true включается в профиле prod (см. application-prod.yaml)
+  # За reverse proxy (Nginx / Docker) доверяем заголовкам X-Forwarded-*,
+  # чтобы приложение знало про оригинальную схему https и адрес клиента.
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -24,6 +34,17 @@ spring:
     hiddenmethod:
       filter:
         enabled: true
+
+app:
+  security:
+    # Единственный пользователь приложения (in-memory, без таблицы в БД).
+    # Если переменные не заданы — admin/admin только в профилях dev и test.
+    # В профиле prod учётные данные обязательны (см. SecurityCredentials).
+    username: ${APP_SECURITY_USERNAME:}
+    password: ${APP_SECURITY_PASSWORD:}
+    # Дополнительные origin'ы для CORS через запятую, например https://other.example.com.
+    # Пусто = same-origin архитектура (frontend и backend за одним reverse proxy).
+    cors-allowed-origins: ${APP_SECURITY_CORS_ALLOWED_ORIGINS:}
 
 management:
   endpoints:

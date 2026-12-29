@@ -259,6 +259,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
+        log.warn("Неудачная попытка входа");
+
+        return buildProblem(
+                HttpStatus.UNAUTHORIZED,
+                ex.getMessage(),
+                "Ошибка авторизации",
+                "invalid_credentials"
+        );
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
         log.info("Недопустимые параметры запроса {}", ex.getMessage());

@@ -39,7 +39,76 @@ interface RequestOptions {
   body?: unknown;
   params?: Params;
   signal?: AbortSignal;
+  /**
+   * Не вызывать глобальный обработчик 401. Нужно для запросов авторизации
+   * (/api/auth/me, /api/auth/login, /api/auth/logout), где 401 — ожидаемый ответ.
+   */
+  skipUnauthorizedHandler?: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Реакция на истечение сессии
+// ---------------------------------------------------------------------------
+
+type UnauthorizedHandler = () => void;
+
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/** Регистрирует обработчик, который вызывается при 401 на защищённом запросе. */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
+// ---------------------------------------------------------------------------
+// CSRF-токен (сессионная авторизация Spring Security)
+// ---------------------------------------------------------------------------
+
+interface CsrfToken {
+  token: string;
+  headerName: string;
+}
+
+let csrfToken: CsrfToken | null = null;
+
+/** Сбрасывает закешированный CSRF-токен (после входа, выхода или ротации сессии). */
+export function resetCsrfToken(): void {
+  csrfToken = null;
+}
+
+const CSRF_ENDPOINT = '/api/auth/csrf';
+
+async function fetchCsrfToken(signal?: AbortSignal): Promise<CsrfToken> {
+  if (csrfToken) return csrfToken;
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${CSRF_ENDPOINT}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что backend запущен.');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, `Не удалось получить CSRF-токен (${response.status})`);
+  }
+
+  const data = (await response.json()) as Partial<CsrfToken>;
+  if (!data.token || !data.headerName) {
+    throw new ApiError(0, 'Сервер вернул некорректный CSRF-токен');
+  }
+
+  csrfToken = { token: data.token, headerName: data.headerName };
+  return csrfToken;
+}
+
+// ---------------------------------------------------------------------------
+// Запросы
+// ---------------------------------------------------------------------------
 
 function buildUrl(path: string, params?: Params): string {
   const search = new URLSearchParams();
@@ -53,42 +122,69 @@ function buildUrl(path: string, params?: Params): string {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, params, signal } = options;
+  const { method = 'GET', body, params, signal, skipUnauthorizedHandler = false } = options;
+  const requiresCsrf = method !== 'GET';
+  const url = buildUrl(path, params);
 
-  let response: Response;
-  try {
-    response = await fetch(buildUrl(path, params), {
-      method,
-      signal,
-      headers: {
-        Accept: 'application/json, application/problem+json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что backend запущен.');
+  // Повтор возможен один раз: если сервер отклонил устаревший CSRF-токен,
+  // получаем новый и повторяем запрос.
+  let attempt = 0;
+
+  for (;;) {
+    let csrfHeader: Record<string, string> = {};
+    if (requiresCsrf) {
+      const csrf = await fetchCsrfToken(signal);
+      csrfHeader = { [csrf.headerName]: csrf.token };
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        signal,
+        headers: {
+          Accept: 'application/json, application/problem+json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...csrfHeader,
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что backend запущен.');
+    }
+
+    if (response.status === 204) return undefined as T;
+
+    const text = await response.text();
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      data = undefined;
+    }
+
+    if (!response.ok) {
+      const problem = data as ProblemDetail | undefined;
+
+      if (response.status === 403 && problem?.errorCode === 'CSRF' && requiresCsrf && attempt === 0) {
+        attempt += 1;
+        resetCsrfToken();
+        continue;
+      }
+
+      if (response.status === 401 && !skipUnauthorizedHandler) {
+        unauthorizedHandler?.();
+      }
+
+      throw new ApiError(
+        response.status,
+        problem?.detail || problem?.title || `Ошибка сервера (${response.status})`,
+        problem,
+      );
+    }
+
+    return data as T;
   }
-
-  if (response.status === 204) return undefined as T;
-
-  const text = await response.text();
-  let data: unknown;
-  try {
-    data = text ? JSON.parse(text) : undefined;
-  } catch {
-    data = undefined;
-  }
-
-  if (!response.ok) {
-    const problem = data as ProblemDetail | undefined;
-    throw new ApiError(
-      response.status,
-      problem?.detail || problem?.title || `Ошибка сервера (${response.status})`,
-      problem,
-    );
-  }
-
-  return data as T;
 }

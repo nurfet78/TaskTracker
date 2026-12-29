@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
-    container_name: task-tracker-app
+    container_name: task-tracker-backend
     restart: ${RESTART_POLICY:-no}
     ports:
       - "8888:8888"
@@ -20,7 +20,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "http://127.0.0.1:8888/actuator/health"]
       interval: 10s
@@ -40,10 +39,12 @@ services:
       backend:
         condition: service_healthy
 
+
   postgres:
     image: postgres:${POSTGRES_VERSION:-18}
     container_name: task-tracker-db
     restart: ${RESTART_POLICY:-no}
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tasktrackerdb}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
